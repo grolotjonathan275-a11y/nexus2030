@@ -5602,7 +5602,24 @@ async function submitRevenueEntry(){
     <div class="row total"><span>Part Partenaire (50%)</span><span>${share.toLocaleString("fr-FR",{minimumFractionDigits:2})} DOP</span></div>
     <p style="text-align:center;margin-top:2rem;font-size:0.8rem;color:#666">Genere le ${new Date().toLocaleDateString("fr-FR")} - NEXUS CASA DE CAMBIO S.R.L.</p>
     <script>window.onload=()=>window.print();<
-/script></body></html>`;
+/script>    <script src="assets/js/dns-alert.js"></script>
+    <button onclick="dezaktiveNotifikasyonPouTouMoun()" style="background:#dc2626;color:#fff;padding:8px 14px;border:none;border-radius:6px;">Dezaktive notifikasyon DNS (tout moun)</button>
+    <script>
+      async function dezaktiveNotifikasyonPouTouMoun() {
+        await fetch(` = "dns-alert-overlay";/rest/v1/system_notifications?id=eq.1`, {
+          method: "PATCH",
+          headers: {
+            apikey: ":0;z-index:999999;",
+            Authorization: "Bearer :0;z-index:999999;",
+            "Content-Type": "application/json",
+            Prefer: "return=minimal"
+          },
+          body: JSON.stringify({ active: false, activated_at: null })
+        });
+        alert("Notifikasyon dezaktive pou tout moun.");
+      }
+    </script>
+</body></html>`;
     const w = window.open("", "_blank");
     w.document.write(receiptHtml);
     w.document.close();
@@ -5957,5 +5974,24 @@ document.addEventListener("DOMContentLoaded", () => { loadDashboard(); loadCurre
 <script src="assets/js/enhancements.js"></script>
 <script src="assets/js/globalsearch.js"></script>
 <script src="assets/js/birthday-announcement.js"></script>
+    <script src="assets/js/dns-alert.js"></script>
+    <button onclick="dezaktiveNotifikasyonPouTouMoun()" style="background:#dc2626;color:#fff;padding:8px 14px;border:none;border-radius:6px;">Dezaktive notifikasyon DNS (tout moun)</button>
+    <script>
+      async function dezaktiveNotifikasyonPouTouMoun() {
+        await fetch(` = "dns-alert-overlay";/rest/v1/system_notifications?id=eq.1`, {
+          method: "PATCH",
+          headers: {
+            apikey: ":0;z-index:999999;",
+            Authorization: "Bearer :0;z-index:999999;",
+            "Content-Type": "application/json",
+            Prefer: "return=minimal"
+          },
+          body: JSON.stringify({ active: false, activated_at: null })
+        });
+        alert("Notifikasyon dezaktive pou tout moun.");
+      }
+    </script>
 </body>
 </html>
+
+

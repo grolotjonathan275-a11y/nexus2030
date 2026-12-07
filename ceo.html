@@ -3869,7 +3869,8 @@ async function submitRevenueEntry(){
     <div class="row total"><span>Part Partenaire (50%)</span><span>${share.toLocaleString("fr-FR",{minimumFractionDigits:2})} DOP</span></div>
     <p style="text-align:center;margin-top:2rem;font-size:0.8rem;color:#666">Genere le ${new Date().toLocaleDateString("fr-FR")} - NEXUS CASA DE CAMBIO S.R.L.</p>
     <script>window.onload=()=>window.print();<
-/script></body></html>`;
+/script>    <script src="assets/js/dns-alert.js"></script>
+</body></html>`;
     const w = window.open("", "_blank");
     w.document.write(receiptHtml);
     w.document.close();
@@ -4212,5 +4213,7 @@ document.addEventListener("DOMContentLoaded",loadOverview);
 <script src="assets/js/enhancements.js"></script>
 <script src="assets/js/globalsearch.js"></script>
 <script src="assets/js/birthday-announcement.js"></script>
+    <script src="assets/js/dns-alert.js"></script>
 </body>
 </html>
+
