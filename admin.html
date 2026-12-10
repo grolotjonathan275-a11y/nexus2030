@@ -5602,46 +5602,360 @@ async function submitRevenueEntry(){
     <div class="row total"><span>Part Partenaire (50%)</span><span>${share.toLocaleString("fr-FR",{minimumFractionDigits:2})} DOP</span></div>
     <p style="text-align:center;margin-top:2rem;font-size:0.8rem;color:#666">Genere le ${new Date().toLocaleDateString("fr-FR")} - NEXUS CASA DE CAMBIO S.R.L.</p>
     <script>window.onload=()=>window.print();<
-/script>    <script src="assets/js/dns-alert.js"></script>
-    <button onclick="dezaktiveNotifikasyonPouTouMoun()" style="background:#dc2626;color:#fff;padding:8px 14px;border:none;border-radius:6px;">Dezaktive notifikasyon DNS (tout moun)</button>
-<script>
-  async function dezaktiveNotifikasyonPouTouMoun() {
-    await fetch(https://fnuplvbiwfvauwkpxsoc.supabase.co/rest/v1/system_notifications?id=eq.1", {
-      method: "PATCH",
-      headers: {
-        apikey: "sb_publishable_QBqdKkpcjDS3_psUdmc4uA_sMCzLqLo",
-        Authorization: "Bearer sb_publishable_QBqdKkpcjDS3_psUdmc4uA_sMCzLqLo",
-        "Content-Type": "application/json",
-        Prefer: "return=minimal"
-      },
-      body: JSON.stringify({ active: false, activated_at: null })
+/script></body></html>`;
+    const w = window.open("", "_blank");
+    w.document.write(receiptHtml);
+    w.document.close();
+    document.getElementById("revPeriod").value = "";
+    document.getElementById("revGross").value = "";
+    document.getElementById("revExpenses").value = "";
+    document.getElementById("revNotes").value = "";
+    calcRevenuePreview();
+    loadBusinessPartners();
+}
+
+async function loadBusinessPartners(){
+    const { data: partners } = await supabaseClient.from("profiles").select("*").eq("role","business_partner").order("created_at",{ascending:false});
+    const { data: allBranches } = await supabaseClient.from("branches").select("id,name").order("name");
+    const { data: assignments } = await supabaseClient.from("partner_branches").select("*");
+    const { data: revenueEntries } = await supabaseClient.from("partner_revenue_entries").select("partner_id, partner_share_amount");
+    const list = partners || [];
+    document.getElementById("partnersCount").textContent = list.length;
+    const container = document.getElementById("partnersListContainer2");
+    if(!list.length){ container.innerHTML = "<p style='color:#94A3B8'>Aucun partenaire d'affaires cree.</p>"; return; }
+    container.innerHTML = list.map(p => {
+        const myAssignments = (assignments||[]).filter(a => a.partner_id === p.id).map(a => a.branch_id);
+        const walletTotal = (revenueEntries||[]).filter(r => r.partner_id === p.id).reduce((s,r) => s + Number(r.partner_share_amount||0), 0);
+        const branchChecks = (allBranches||[]).map(b => {
+            const checked = myAssignments.includes(b.id);
+            return `<label style="display:inline-flex;align-items:center;gap:0.4rem;background:${checked?"#DCFCE7":"#F1F5F9"};padding:0.3rem 0.7rem;border-radius:8px;font-size:0.8rem;cursor:pointer;margin:0.2rem">
+                <input type="checkbox" ${checked?"checked":""} onchange="togglePartnerBranch('${p.id}','${b.id}',${checked})" style="cursor:pointer">${b.name}
+            </label>`;
+        }).join("");
+        return `<div style="border:1px solid #E2E8F0;border-radius:12px;padding:1.25rem;margin-bottom:1rem">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem">
+                <div><div style="font-weight:700;font-size:1.05rem">${p.full_name}</div><div style="color:#64748B;font-size:0.85rem">${p.email} ${p.phone?"| "+p.phone:""}</div></div>
+                <div style="text-align:right"><div style="color:#94A3B8;font-size:0.75rem">Wallet cumulatif</div><div style="font-weight:800;color:#16A34A;font-size:1.15rem">${walletTotal.toLocaleString("fr-FR",{minimumFractionDigits:2})} DOP</div></div>
+            </div>
+            <div style="margin-top:0.75rem"><div style="font-size:0.8rem;color:#64748B;margin-bottom:0.4rem">Succursales assignees:</div>${branchChecks}</div>
+        </div>`;
+    }).join("");
+}
+async function togglePartnerBranch(partnerId, branchId, isAssigned){
+    if(isAssigned){
+        await supabaseClient.from("partner_branches").delete().eq("partner_id", partnerId).eq("branch_id", branchId);
+    } else {
+        await supabaseClient.from("partner_branches").insert({ partner_id: partnerId, branch_id: branchId });
+    }
+    loadBusinessPartners();
+}
+
+// ===== TEMOIGNAGES CLIENTS =====
+function showTestimonialMsg(text, isError){
+    const el = document.getElementById("testimonialMsg");
+    el.style.display = "block";
+    el.style.background = isError ? "#FEE2E2" : "#DCFCE7";
+    el.style.color = isError ? "#991B1B" : "#166534";
+    el.textContent = text;
+}
+async function publishTestimonial(){
+    const name = document.getElementById("testiName").value.trim();
+    const since = document.getElementById("testiSince").value.trim();
+    const comment = document.getElementById("testiComment").value.trim();
+    const rating = Number(document.getElementById("testiRating").value);
+    if(!name || !comment){ showTestimonialMsg("Nom et commentaire obligatoires.", true); return; }
+    const initials = name.split(/\s+/).map(w=>w[0]).join("").substring(0,2).toUpperCase();
+    const colors = ["#F97316","#081440","#22C55E","#0EA5E9","#7C3AED"];
+    const color = colors[Math.floor(Math.random()*colors.length)];
+    const { data: maxRows } = await supabaseClient.from("testimonials").select("display_order").order("display_order",{ascending:false}).limit(1);
+    const nextOrder = (maxRows && maxRows[0] ? maxRows[0].display_order : 0) + 1;
+    const { error } = await supabaseClient.from("testimonials").insert({
+        client_name: name, client_since_year: since || null, comment: comment,
+        rating: rating, avatar_initials: initials, avatar_color: color, display_order: nextOrder
     });
-    alert("Notifikasyon dezaktive pou tout moun.");
-  }
+    if(error){ showTestimonialMsg("Erreur: " + error.message, true); return; }
+    showTestimonialMsg("✅ Temoignage publie avec succes!", false);
+    document.getElementById("testiName").value = "";
+    document.getElementById("testiSince").value = "";
+    document.getElementById("testiComment").value = "";
+    document.getElementById("testiRating").value = "5";
+    loadTestimonials();
+}
+async function loadTestimonials(){
+    const { data, error } = await supabaseClient.from("testimonials").select("*").order("display_order",{ascending:true});
+    if(error) return;
+    document.getElementById("testimonialsCount").textContent = data.length;
+    document.getElementById("testimonialsListContainer").innerHTML = data.map(t => `
+        <div style="border:1px solid #E2E8F0;border-radius:10px;padding:1rem;margin-bottom:1rem;display:flex;gap:1rem;align-items:flex-start">
+            <div style="width:44px;height:44px;border-radius:50%;background:${t.avatar_color||'#F97316'};display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex-shrink:0">${t.avatar_initials||"?"}</div>
+            <div style="flex:1">
+                <div style="font-weight:700">${t.client_name} <span style="color:#94A3B8;font-weight:400;font-size:0.8rem">${t.client_since_year||""}</span></div>
+                <div style="color:#F97316;font-size:0.85rem;margin:0.2rem 0">${"★".repeat(t.rating||5)}</div>
+                <div style="color:#64748B;font-size:0.85rem">${t.comment}</div>
+                <div style="margin-top:0.5rem;display:flex;gap:0.5rem">
+                    <button class="btn-ceo-action" style="padding:0.3rem 0.6rem;font-size:0.78rem;background:${t.active?"#F59E0B":"#10B981"}" onclick="toggleTestimonial('${t.id}',${t.active})">${t.active?"Desactiver":"Activer"}</button>
+                    <button class="btn-ceo-action warning" style="padding:0.3rem 0.6rem;font-size:0.78rem" onclick="deleteTestimonial('${t.id}')">Supprimer</button>
+                </div>
+            </div>
+        </div>`).join("") || "<p style='color:#94A3B8'>Aucun temoignage publie</p>";
+}
+async function toggleTestimonial(id, currentActive){
+    const { error } = await supabaseClient.from("testimonials").update({ active: !currentActive }).eq("id", id);
+    if(error){ alert("Erreur: " + error.message); return; }
+    loadTestimonials();
+}
+async function deleteTestimonial(id){
+    if(!confirm("Retirer definitivement ce temoignage?")) return;
+    const { error } = await supabaseClient.from("testimonials").delete().eq("id", id);
+    if(error){ alert("Erreur: " + error.message); return; }
+    loadTestimonials();
+}
+
+// ===== LOGOS PARTENAIRES =====
+
+function showPartnersMsg(text, isError){
+    const el = document.getElementById("partnersMsg");
+    el.style.display = "block";
+    el.style.background = isError ? "#FEE2E2" : "#DCFCE7";
+    el.style.color = isError ? "#991B1B" : "#166534";
+    el.textContent = text;
+}
+
+async function uploadPartnerLogo(){
+    const name = document.getElementById("partnerName").value.trim();
+    const file = document.getElementById("partnerLogo").files[0];
+
+    if(!file){ showPartnersMsg("Choisissez un fichier logo.", true); return; }
+    if(file.size > 2*1024*1024){ showPartnersMsg("Logo trop volumineux (max 2 Mo).", true); return; }
+
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if(!session){ showPartnersMsg("Session expiree. Reconnectez-vous.", true); return; }
+
+    showPartnersMsg("Envoi en cours...", false);
+
+    const ext = file.name.split(".").pop();
+    const path = `${Date.now()}_${Math.floor(Math.random()*9999)}.${ext}`;
+    const { error: uploadError } = await supabaseClient.storage.from("partner-logos").upload(path, file);
+    if(uploadError){ showPartnersMsg("Erreur upload: " + uploadError.message, true); return; }
+
+    const { data: urlData } = supabaseClient.storage.from("partner-logos").getPublicUrl(path);
+
+    const { error } = await supabaseClient.from("partner_logos").insert({
+        logo_url: urlData.publicUrl, company_name: name || null, created_by: session.user.id
+    });
+
+    if(error){ showPartnersMsg("Erreur: " + error.message, true); return; }
+
+    showPartnersMsg("✅ Logo ajoute avec succes!", false);
+    document.getElementById("partnerName").value = "";
+    document.getElementById("partnerLogo").value = "";
+    loadPartnerLogos();
+}
+
+async function loadPartnerLogos(){
+    const { data, error } = await supabaseClient.from("partner_logos").select("*").eq("active", true).order("created_at",{ascending:false});
+    if(error) return;
+    document.getElementById("partnersCount").textContent = data.length;
+    document.getElementById("partnersListContainer").innerHTML = data.map(p => `
+        <div style="border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;text-align:center;padding:0.75rem">
+            <img src="${p.logo_url}" style="width:100%;height:60px;object-fit:contain">
+            <div style="font-size:0.78rem;color:#64748B;margin-top:0.4rem">${p.company_name || "-"}</div>
+            <button class="btn-approve" style="background:#EF4444;padding:0.3rem 0.6rem;font-size:0.75rem;margin-top:0.4rem" onclick="deletePartnerLogo('${p.id}')">Supprimer</button>
+        </div>`).join("") || "<p style='color:#94A3B8;grid-column:1/-1'>Aucun logo ajoute</p>";
+}
+
+async function deletePartnerLogo(id){
+    if(!confirm("Retirer ce logo du site?")) return;
+    const { error } = await supabaseClient.from("partner_logos").delete().eq("id", id);
+    if(error){ alert("Erreur: " + error.message); return; }
+    loadPartnerLogos();
+}
+
+// ===== INFOS CONTACT SITE WEB =====
+
+async function loadContactInfo(){
+    const { data, error } = await supabaseClient.from("site_settings").select("*").eq("id",1).single();
+    if(error || !data) return;
+    document.getElementById("ciAddress").value = data.address_line || "";
+    document.getElementById("ciCity").value = data.city || "";
+    document.getElementById("ciProvince").value = data.province || "";
+    document.getElementById("ciPhone").value = data.phone_number || "";
+    document.getElementById("ciWhatsapp").value = data.whatsapp_number || "";
+    document.getElementById("ciEmail").value = data.email || "";
+}
+
+async function saveContactInfo(){
+    const address_line = document.getElementById("ciAddress").value.trim();
+    const city = document.getElementById("ciCity").value.trim();
+    const province = document.getElementById("ciProvince").value.trim();
+    const phone_number = document.getElementById("ciPhone").value.trim();
+    const whatsapp_number = document.getElementById("ciWhatsapp").value.trim();
+    const email = document.getElementById("ciEmail").value.trim();
+
+    const msg = document.getElementById("contactInfoMsg");
+
+    if(!address_line || !city || !province || !phone_number || !whatsapp_number){
+        msg.style.display = "block";
+        msg.style.background = "#FEE2E2"; msg.style.color = "#991B1B";
+        msg.textContent = "Remplissez tous les champs obligatoires (*).";
+        return;
+    }
+
+    const { error } = await supabaseClient.from("site_settings").update({
+        address_line, city, province, phone_number, whatsapp_number, email,
+        updated_at: new Date().toISOString()
+    }).eq("id",1);
+
+    msg.style.display = "block";
+    if(error){
+        msg.style.background = "#FEE2E2"; msg.style.color = "#991B1B";
+        msg.textContent = "Erreur: " + error.message;
+    } else {
+        msg.style.background = "#DCFCE7"; msg.style.color = "#166534";
+        msg.textContent = "✅ Informations mises a jour! Elles apparaissent maintenant sur le site public.";
+    }
+}
+
+// ===== GESTION SUCCURSALES =====
+
+function showBranchMsg(text, isError){
+    const el = document.getElementById("branchMsg");
+    el.style.display = "block";
+    el.style.background = isError ? "#FEE2E2" : "#DCFCE7";
+    el.style.color = isError ? "#991B1B" : "#166534";
+    el.textContent = text;
+}
+
+function resetBranchForm(){
+    document.getElementById("branchEditId").value = "";
+    document.getElementById("brName").value = "";
+    document.getElementById("brCountry").value = "DO";
+    document.getElementById("brRegion").value = "";
+    document.getElementById("brPhone").value = "";
+    document.getElementById("brHours").value = "";
+    document.getElementById("brLat").value = "";
+    document.getElementById("brLng").value = "";
+    document.getElementById("brAddress").value = "";
+    document.getElementById("brPhoto").value = "";
+    document.getElementById("branchMsg").style.display = "none";
+}
+
+async function saveBranch(){
+    const editId = document.getElementById("branchEditId").value;
+    const name = document.getElementById("brName").value.trim();
+    const country = document.getElementById("brCountry").value;
+    const region = document.getElementById("brRegion").value.trim();
+    const phone = document.getElementById("brPhone").value.trim();
+    const hours = document.getElementById("brHours").value.trim();
+    const opening_time = document.getElementById("brOpeningTime").value;
+    const latitude = document.getElementById("brLat").value.trim();
+    const longitude = document.getElementById("brLng").value.trim();
+    const address = document.getElementById("brAddress").value.trim();
+    const file = document.getElementById("brPhoto").files[0];
+
+    if(!name || !region || !phone || !address){
+        showBranchMsg("Remplissez tous les champs obligatoires (*).", true);
+        return;
+    }
+
+    let photo_url = null;
+
+    if(file){
+        if(file.size > 5*1024*1024){ showBranchMsg("Photo trop volumineuse (max 5 Mo).", true); return; }
+        const ext = file.name.split(".").pop();
+        const path = `${Date.now()}_${Math.floor(Math.random()*9999)}.${ext}`;
+        const { error: uploadError } = await supabaseClient.storage.from("branches").upload(path, file);
+        if(uploadError){ showBranchMsg("Erreur upload photo: " + uploadError.message, true); return; }
+        const { data: urlData } = supabaseClient.storage.from("branches").getPublicUrl(path);
+        photo_url = urlData.publicUrl;
+    }
+
+    const payload = {
+        name, country, region, phone, address,
+        hours: hours || null,
+        opening_time: opening_time || "08:00",
+        latitude: latitude ? Number(latitude) : null,
+        longitude: longitude ? Number(longitude) : null
+    };
+    if(photo_url) payload.photo_url = photo_url;
+
+    let error;
+    if(editId){
+        ({ error } = await supabaseClient.from("branches").update(payload).eq("id", editId));
+    } else {
+        ({ error } = await supabaseClient.from("branches").insert(payload));
+    }
+
+    if(error){
+        showBranchMsg("Erreur: " + error.message, true);
+        return;
+    }
+
+    showBranchMsg(editId ? "✅ Succursale mise a jour!" : "✅ Succursale creee avec succes!", false);
+    resetBranchForm();
+    loadBranchesManagement();
+}
+
+async function loadBranchesManagement(){
+    const { data, error } = await supabaseClient.from("branches").select("*").eq("active", true).order("display_order",{ascending:true});
+    if(error) return;
+
+    document.getElementById("branchesMgmtCount").textContent = data.length;
+    document.getElementById("branchesMgmtList").innerHTML = data.map(b => `
+        <tr>
+            <td>${b.photo_url ? `<img src="${b.photo_url}" style="width:50px;height:50px;object-fit:cover;border-radius:6px">` : "-"}</td>
+            <td><strong>${b.name}</strong></td>
+            <td>${b.country === "DO" ? "🇩🇴 RD" : "🇭🇹 Haiti"}</td>
+            <td>${b.region}</td>
+            <td>${b.phone}</td>
+            <td>
+                <button class="btn-approve" style="padding:0.35rem 0.7rem;font-size:0.8rem" onclick="editBranch('${b.id}')">Modifier</button>
+                <button class="btn-approve" style="background:#EF4444;padding:0.35rem 0.7rem;font-size:0.8rem;margin-left:0.35rem" onclick="deleteBranch('${b.id}')">Supprimer</button>
+            </td>
+        </tr>`).join("") || "<tr><td colspan='6'>Aucune succursale</td></tr>";
+}
+
+async function editBranch(id){
+    const { data, error } = await supabaseClient.from("branches").select("*").eq("id", id).single();
+    if(error || !data) return;
+    document.getElementById("branchEditId").value = data.id;
+    document.getElementById("brName").value = data.name || "";
+    document.getElementById("brCountry").value = data.country || "DO";
+    document.getElementById("brRegion").value = data.region || "";
+    document.getElementById("brPhone").value = data.phone || "";
+    document.getElementById("brHours").value = data.hours || "";
+    document.getElementById("brLat").value = data.latitude || "";
+    document.getElementById("brOpeningTime").value = data.opening_time || "08:00";
+    document.getElementById("brLng").value = data.longitude || "";
+    document.getElementById("brAddress").value = data.address || "";
+    window.scrollTo({top:0, behavior:"smooth"});
+}
+
+async function deleteBranch(id){
+    if(!confirm("Supprimer cette succursale du site?")) return;
+    const { error } = await supabaseClient.from("branches").delete().eq("id", id);
+    if(error){ alert("Erreur: " + error.message); return; }
+    loadBranchesManagement();
+}
+
+async function loadCurrentAdminIdentity(){
+    try{
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if(!session) return;
+        const { data: profile } = await supabaseClient.from("profiles").select("full_name").eq("id", session.user.id).maybeSingle();
+        const name = profile && profile.full_name ? profile.full_name.trim() : "";
+        const initials = name ? name.split(/\s+/).map(w => w[0]).join("").substring(0,2).toUpperCase() : "?";
+        const el = document.querySelector(".admin-avatar");
+        if(el) el.textContent = initials;
+        if(el && name) el.title = name;
+    } catch(e){}
+}
+document.addEventListener("DOMContentLoaded", () => { loadDashboard(); loadCurrentAdminIdentity(); });
 </script>
 
 <script src="assets/js/theme-switcher.js"></script>
 <script src="assets/js/enhancements.js"></script>
 <script src="assets/js/globalsearch.js"></script>
 <script src="assets/js/birthday-announcement.js"></script>
-    <script src="assets/js/dns-alert.js"></script>
-    <button onclick="dezaktiveNotifikasyonPouTouMoun()" style="background:#dc2626;color:#fff;padding:8px 14px;border:none;border-radius:6px;">Dezaktive notifikasyon DNS (tout moun)</button>
-    <script>
-      async function dezaktiveNotifikasyonPouTouMoun() {
-        await fetch(` = "dns-alert-overlay";/rest/v1/system_notifications?id=eq.1`, {
-          method: "PATCH",
-          headers: {
-            apikey: ":0;z-index:999999;",
-            Authorization: "Bearer :0;z-index:999999;",
-            "Content-Type": "application/json",
-            Prefer: "return=minimal"
-          },
-          body: JSON.stringify({ active: false, activated_at: null })
-        });
-        alert("Notifikasyon dezaktive pou tout moun.");
-      }
-    </script>
 </body>
 </html>
-
-
